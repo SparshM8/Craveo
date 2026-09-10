@@ -2,3 +2,6 @@
 node_modules
 frontend/playwright-report/
 frontend/test-results/
+
+# Large local reel exports belong in CDN/object storage, not Git.
+/vdeos/
