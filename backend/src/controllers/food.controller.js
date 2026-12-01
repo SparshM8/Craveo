@@ -6,14 +6,27 @@ const saveModel = require('../models/save.model');
 const reviewModel = require('../models/reviews.model');
 const { v4: uuid } = require('uuid');
 
+const ALLOWED_CATEGORIES = new Set(['For you', 'Spicy', 'Must try', 'Late night', 'Sweet tooth', 'Fresh find']);
+
 const normalizeFood = (food, partner) => {
     const plain = typeof food.toObject === 'function' ? food.toObject() : { ...food };
     const resolvedPartner = partner || plain.foodPartner || food.foodPartner;
-    return {
+    const normalized = {
         ...plain,
-        foodPartner: resolvedPartner,
         foodPartnerName: resolvedPartner?.name || 'Local food maker'
     };
+    if (resolvedPartner) {
+        normalized.foodPartner = resolvedPartner;
+    } else {
+        delete normalized.foodPartner;
+    }
+    return normalized;
+};
+
+const parsePagination = (query, defaultLimit = 30, maxLimit = 100) => {
+    const page = Math.max(1, Number.parseInt(query?.page, 10) || 1);
+    const limit = Math.min(maxLimit, Math.max(1, Number.parseInt(query?.limit, 10) || defaultLimit));
+    return { page, limit, skip: (page - 1) * limit };
 };
 
 async function createFood(req, res) {
@@ -21,25 +34,28 @@ async function createFood(req, res) {
         return res.status(400).json({ message: 'A food video is required' });
     }
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    if (!name) {
-        return res.status(400).json({ message: 'Food name is required' });
+    if (!name || name.length > 120) {
+        return res.status(400).json({ message: 'Food name is required (max 120 characters)' });
     }
 
     const fileUploadResult = await storageService.uploadFile(req.file.buffer, uuid());
     const payload = {
         name,
-        description: typeof req.body?.description === 'string' ? req.body.description.trim() : '',
+        description: typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 500) : '',
         video: fileUploadResult.url,
         foodPartner: req.foodPartner._id
     };
 
-    if (req.body?.category) payload.category = String(req.body.category).trim();
+    if (req.body?.category) {
+        const cat = String(req.body.category).trim();
+        payload.category = ALLOWED_CATEGORIES.has(cat) ? cat : 'Fresh find';
+    }
     if (req.body?.price !== undefined && req.body.price !== '') {
         const parsedPrice = Number(req.body.price);
         if (Number.isFinite(parsedPrice) && parsedPrice >= 0) payload.price = parsedPrice;
     }
-    if (req.body?.restaurantSlug) payload.restaurantSlug = String(req.body.restaurantSlug).trim();
-    if (req.body?.menuItemId) payload.menuItemId = String(req.body.menuItemId).trim();
+    if (req.body?.restaurantSlug) payload.restaurantSlug = String(req.body.restaurantSlug).trim().slice(0, 80);
+    if (req.body?.menuItemId) payload.menuItemId = String(req.body.menuItemId).trim().slice(0, 80);
     if (req.body?.vegetarian !== undefined) {
         payload.vegetarian = req.body.vegetarian === true || req.body.vegetarian === 'true';
     }
@@ -58,12 +74,13 @@ async function createFood(req, res) {
 
 async function getFoodItems(req, res) {
     const { category, q, restaurant, vegOnly, maxPrice } = req.query || {};
+    const { page, limit, skip } = parsePagination(req.query, 30, 100);
     const filter = {};
     if (category && category !== 'For you' && category !== 'All') {
-        filter.category = String(category);
+        filter.category = String(category).slice(0, 40);
     }
     if (restaurant) {
-        filter.restaurantSlug = String(restaurant);
+        filter.restaurantSlug = String(restaurant).slice(0, 80);
     }
     if (vegOnly === 'true') {
         filter.vegetarian = true;
@@ -72,7 +89,7 @@ async function getFoodItems(req, res) {
         filter.price = { $lte: Number(maxPrice) };
     }
     if (q) {
-        const escaped = String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escaped = String(q).trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         if (escaped) {
             filter.$or = [
                 { name: { $regex: escaped, $options: 'i' } },
@@ -82,14 +99,20 @@ async function getFoodItems(req, res) {
         }
     }
 
-    const foodItems = await foodModel.find(filter).populate('foodPartner', 'name address').sort({ createdAt: -1 });
+    const query = foodModel.find(filter).populate('foodPartner', 'name address').sort({ createdAt: -1 });
+    if (typeof query.skip === 'function') query.skip(skip);
+    if (typeof query.limit === 'function') query.limit(limit);
+    const foodItems = await query;
+
     let likedIds = new Set();
     let savedIds = new Set();
+    const actorId = req.user?._id || req.foodPartner?._id;
+    const itemIds = foodItems.map((item) => item._id);
 
-    if (req.user?._id) {
+    if (actorId && itemIds.length > 0) {
         const [likes, saves] = await Promise.all([
-            likeModel.find({ user: req.user._id }).select('food'),
-            saveModel.find({ user: req.user._id }).select('food')
+            likeModel.find({ user: actorId, food: { $in: itemIds } }).select('food'),
+            saveModel.find({ user: actorId, food: { $in: itemIds } }).select('food')
         ]);
         likedIds = new Set(likes.map((like) => like.food.toString()));
         savedIds = new Set(saves.map((save) => save.food.toString()));
@@ -97,6 +120,8 @@ async function getFoodItems(req, res) {
 
     res.status(200).json({
         message: 'Food items fetched successfully',
+        page,
+        limit,
         foodItems: foodItems.map((food) => ({
             ...normalizeFood(food),
             isLiked: likedIds.has(food._id.toString()),
@@ -113,9 +138,15 @@ async function getFoodById(req, res) {
     const food = await foodModel.findById(req.params.foodId).populate('foodPartner', 'name address phone');
     if (!food) return res.status(404).json({ message: 'Food bite not found' });
 
+    const { limit, skip } = parsePagination(req.query, 20, 100);
+    const actorId = req.user?._id || req.foodPartner?._id;
+    const reviewQuery = reviewModel.find({ food: food._id }).populate('user', 'fullName').sort({ createdAt: -1 });
+    if (typeof reviewQuery.skip === 'function') reviewQuery.skip(skip);
+    if (typeof reviewQuery.limit === 'function') reviewQuery.limit(limit);
+
     const [reviews, userReview] = await Promise.all([
-        reviewModel.find({ food: food._id }).populate('user', 'fullName').sort({ createdAt: -1 }),
-        req.user?._id ? reviewModel.findOne({ food: food._id, user: req.user._id }) : Promise.resolve(null)
+        reviewQuery,
+        actorId ? reviewModel.findOne({ food: food._id, user: actorId }) : Promise.resolve(null)
     ]);
     const averageRating = reviews.length ? Number((reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1)) : null;
 
@@ -132,8 +163,12 @@ async function getFoodReviews(req, res) {
     if (!mongoose.isValidObjectId(req.params.foodId)) {
         return res.status(400).json({ message: 'Invalid food ID' });
     }
-    const reviews = await reviewModel.find({ food: req.params.foodId }).populate('user', 'fullName').sort({ createdAt: -1 });
-    res.status(200).json({ reviews, reviewCount: reviews.length });
+    const { page, limit, skip } = parsePagination(req.query, 20, 100);
+    const query = reviewModel.find({ food: req.params.foodId }).populate('user', 'fullName').sort({ createdAt: -1 });
+    if (typeof query.skip === 'function') query.skip(skip);
+    if (typeof query.limit === 'function') query.limit(limit);
+    const reviews = await query;
+    res.status(200).json({ page, limit, reviews, reviewCount: reviews.length });
 }
 
 async function createReview(req, res) {
@@ -160,71 +195,97 @@ async function createReview(req, res) {
     res.status(201).json({ message: 'Review saved successfully', review });
 }
 
-async function likeFood(req, res) {
+async function toggleInteraction({ model, counterField, verb, req, res }) {
     const { foodId } = req.body || {};
     if (!mongoose.isValidObjectId(foodId)) {
         return res.status(400).json({ message: 'Invalid food ID' });
     }
-    const user = req.user;
-    const food = await foodModel.findById(foodId);
-    if (!food) return res.status(404).json({ message: 'Food bite not found' });
 
-    const isAlreadyLiked = await likeModel.findOne({ user: user._id, food: foodId });
-    if (isAlreadyLiked) {
-        await likeModel.deleteOne({ user: user._id, food: foodId });
-        food.likeCount = Math.max(0, food.likeCount - 1);
-        await food.save();
-        return res.status(200).json({ message: 'Food unliked successfully', like: false, foodId, likeCount: food.likeCount });
+    const userId = req.user._id;
+    const foodExists = await foodModel.findById(foodId).select('_id');
+    if (!foodExists) return res.status(404).json({ message: 'Food bite not found' });
+
+    const deleted = await model.deleteOne({ user: userId, food: foodId });
+    if (deleted?.deletedCount > 0) {
+        const updated = await foodModel.findOneAndUpdate(
+            { _id: foodId, [counterField]: { $gt: 0 } },
+            { $inc: { [counterField]: -1 } },
+            { new: true }
+        );
+        const count = updated?.[counterField] ?? 0;
+        return res.status(200).json({
+            message: `Food un${verb}d successfully`,
+            [verb]: false,
+            foodId,
+            [counterField]: count
+        });
     }
 
-    await likeModel.create({ user: user._id, food: foodId });
-    food.likeCount += 1;
-    await food.save();
-    res.status(201).json({ message: 'Food liked successfully', like: true, foodId, likeCount: food.likeCount });
+    try {
+        await model.create({ user: userId, food: foodId });
+    } catch (err) {
+        if (err.code === 11000) {
+            const current = await foodModel.findById(foodId).select(counterField);
+            return res.status(200).json({
+                message: `Food already ${verb}d`,
+                [verb]: true,
+                foodId,
+                [counterField]: current?.[counterField] ?? 0
+            });
+        }
+        throw err;
+    }
+
+    const updated = await foodModel.findByIdAndUpdate(
+        foodId,
+        { $inc: { [counterField]: 1 } },
+        { new: true }
+    );
+    return res.status(201).json({
+        message: `Food ${verb}d successfully`,
+        [verb]: true,
+        foodId,
+        [counterField]: updated?.[counterField] ?? 1
+    });
 }
 
-async function saveFood(req, res) {
-    const { foodId } = req.body || {};
-    if (!mongoose.isValidObjectId(foodId)) {
-        return res.status(400).json({ message: 'Invalid food ID' });
-    }
-    const user = req.user;
-    const food = await foodModel.findById(foodId);
-    if (!food) return res.status(404).json({ message: 'Food bite not found' });
+function likeFood(req, res) {
+    return toggleInteraction({ model: likeModel, counterField: 'likeCount', verb: 'like', req, res });
+}
 
-    const isAlreadySaved = await saveModel.findOne({ user: user._id, food: foodId });
-    if (isAlreadySaved) {
-        await saveModel.deleteOne({ user: user._id, food: foodId });
-        food.savesCount = Math.max(0, food.savesCount - 1);
-        await food.save();
-        return res.status(200).json({ message: 'Food unsaved successfully', save: false, foodId, savesCount: food.savesCount });
-    }
-
-    await saveModel.create({ user: user._id, food: foodId });
-    food.savesCount += 1;
-    await food.save();
-    res.status(201).json({ message: 'Food saved successfully', save: true, foodId, savesCount: food.savesCount });
+function saveFood(req, res) {
+    return toggleInteraction({ model: saveModel, counterField: 'savesCount', verb: 'save', req, res });
 }
 
 async function getSaveFood(req, res) {
-    const savedFoods = await saveModel
+    const { page, limit, skip } = parsePagination(req.query, 30, 100);
+    const query = saveModel
         .find({ user: req.user._id })
+        .sort({ createdAt: -1 })
         .populate({ path: 'food', populate: { path: 'foodPartner', select: 'name address' } });
+    if (typeof query.skip === 'function') query.skip(skip);
+    if (typeof query.limit === 'function') query.limit(limit);
+    const savedFoods = await query;
 
     const validSaved = savedFoods.filter((saved) => saved.food);
 
     res.status(200).json({
         message: 'Saved foods retrieved successfully',
+        page,
+        limit,
         savedFoods: validSaved.map((saved) => ({ ...saved.toObject(), food: normalizeFood(saved.food) }))
     });
 }
 
 async function getMyFoodItems(req, res) {
+    const { page, limit, skip } = parsePagination(req.query, 30, 100);
     const foodItems = await foodModel
         .find({ foodPartner: req.foodPartner._id })
         .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
         .lean();
-    res.status(200).json({ foodItems });
+    res.status(200).json({ page, limit, foodItems });
 }
 
 async function deleteFood(req, res) {

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import BrandMark from '../../components/BrandMark'
 import api from '../../lib/api'
-import { lucknowAreas, lucknowCategories, lucknowRestaurants, sourceLabels } from '../../lib/lucknowData'
+import { haversineKm, lucknowAreas, lucknowCategories, lucknowRestaurants, sourceLabels } from '../../lib/lucknowData'
 import '../../App.css'
 
 const toAreaSlug = (value) => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
@@ -14,16 +15,26 @@ const Lucknow = () => {
   const [query, setQuery] = useState('')
   const [catalog, setCatalog] = useState(lucknowRestaurants)
   const [isLive, setIsLive] = useState(false)
+  const [userCoords, setUserCoords] = useState(null)
+  const [nearMeActive, setNearMeActive] = useState(false)
+  const [geoNotice, setGeoNotice] = useState('')
 
   useEffect(() => {
     let mounted = true
-    api.get('/api/catalog/restaurants', { params: { city: 'Lucknow' } }).then(({ data }) => {
+    const params = { city: 'Lucknow' }
+    if (nearMeActive && userCoords) {
+      params.lat = userCoords.lat
+      params.lng = userCoords.lng
+    }
+    api.get('/api/catalog/restaurants', { params }).then(({ data }) => {
       if (!mounted || !Array.isArray(data.restaurants) || !data.restaurants.length) return
       setCatalog(data.restaurants.map((item) => ({
         ...item,
         id: item.id || item.slug || item._id,
         area: toAreaSlug(item.area),
         areaLabel: item.areaLabel || item.area,
+        lat: item.location?.coordinates?.[1] ?? item.lat,
+        lng: item.location?.coordinates?.[0] ?? item.lng,
         cuisine: item.cuisine || (item.cuisines || []).join(' · '),
         category: item.category || item.cuisines?.[0] || 'All food',
         rating: item.rating || item.ratings?.craveo?.rating || 'New',
@@ -38,19 +49,63 @@ const Lucknow = () => {
       setIsLive(true)
     }).catch(() => {})
     return () => { mounted = false }
-  }, [])
+  }, [nearMeActive, userCoords])
 
-  const filtered = useMemo(() => catalog.filter((restaurant) => (
-    (area === 'all' || restaurant.area === area) &&
-    (category === 'All food' || restaurant.category === category) &&
-    `${restaurant.name} ${restaurant.cuisine} ${restaurant.areaLabel}`.toLowerCase().includes(query.toLowerCase())
-  )), [area, category, catalog, query])
+  const toggleNearMe = () => {
+    if (nearMeActive) {
+      setNearMeActive(false)
+      setGeoNotice('')
+      return
+    }
+    if (!navigator.geolocation) {
+      setUserCoords({ lat: 26.8489, lng: 80.9422 })
+      setNearMeActive(true)
+      setGeoNotice('Sorted from Hazratganj center (GPS unavailable)')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        setNearMeActive(true)
+        setGeoNotice('Sorted nearest to your live location')
+      },
+      () => {
+        setUserCoords({ lat: 26.8489, lng: 80.9422 })
+        setNearMeActive(true)
+        setGeoNotice('Location access blocked — sorted from Hazratganj center')
+      },
+      { timeout: 4000 }
+    )
+  }
+
+  const filtered = useMemo(() => {
+    const withDistance = catalog.map((restaurant) => ({
+      ...restaurant,
+      distanceKm: userCoords ? haversineKm(userCoords.lat, userCoords.lng, restaurant.lat, restaurant.lng) : null,
+    }))
+    const matching = withDistance.filter((restaurant) => (
+      (area === 'all' || restaurant.area === area) &&
+      (category === 'All food' || restaurant.category === category) &&
+      `${restaurant.name} ${restaurant.cuisine} ${restaurant.areaLabel}`.toLowerCase().includes(query.toLowerCase())
+    ))
+    if (nearMeActive) {
+      return matching.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999))
+    }
+    return matching
+  }, [area, catalog, category, nearMeActive, query, userCoords])
+
+  const pinAreas = [
+    { id: 'gomti-nagar', label: 'GOMTI NAGAR', cls: 'map-label--one', pinCls: 'map-pin--one' },
+    { id: 'hazratganj', label: 'HAZRATGANJ', cls: 'map-label--two', pinCls: 'map-pin--two' },
+    { id: 'chowk', label: 'CHOWK', cls: 'map-label--three', pinCls: 'map-pin--three' },
+    { id: 'aminabad', label: 'AMINABAD', cls: 'map-label--four', pinCls: '' },
+  ]
 
   return (
     <main className="lucknow-page">
       <header className="lucknow-topbar">
         <button className="back-button" onClick={() => navigate('/')} aria-label="Back to home">←</button>
-        <div className="lucknow-brand"><span className="logo-mark">C</span><span>craveo</span><small>LUCKNOW / 01</small></div>
+        <div className="lucknow-brand"><BrandMark compact /><small>LUCKNOW / 01</small></div>
         <button className="lucknow-watch" onClick={() => navigate('/reels')}>Watch reels <span>→</span></button>
       </header>
       <div className="catalog-notice">
@@ -64,8 +119,28 @@ const Lucknow = () => {
           <h1>Lucknow is<br /><em>hungry.</em></h1>
           <p>From old-city kebabs to new-school cafés, find the next bite by seeing it first.</p>
           <div className="lucknow-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search a craving, dish, or area" aria-label="Search Lucknow food" /></div>
+          <div className="lucknow-hero-actions">
+            <button type="button" className={`near-me-btn ${nearMeActive ? 'is-active' : ''}`} onClick={toggleNearMe}>
+              ◎ {nearMeActive ? 'Nearest first ON' : 'Sort Near Me'}
+            </button>
+            {geoNotice && <small className="geo-note">{geoNotice}</small>}
+          </div>
         </div>
-        <div className="lucknow-map" aria-label="Lucknow coverage map"><div className="map-grid" /><span className="map-label map-label--one">GOMTI NAGAR</span><span className="map-label map-label--two">HAZRATGANJ</span><span className="map-label map-label--three">CHOWK</span><span className="map-label map-label--four">AMINABAD</span><i className="map-pin map-pin--one" /><i className="map-pin map-pin--two" /><i className="map-pin map-pin--three" /><div className="map-stamp">LIVE<br /><b>FOOD</b><br />MAP</div></div>
+        <div className="lucknow-map" aria-label="Lucknow coverage map">
+          <div className="map-grid" />
+          {pinAreas.map((pin) => (
+            <button
+              key={pin.id}
+              type="button"
+              className={`map-label map-pin-btn ${pin.cls} ${area === pin.id ? 'is-active' : ''}`}
+              onClick={() => setArea((current) => (current === pin.id ? 'all' : pin.id))}
+            >
+              {pin.label}
+            </button>
+          ))}
+          <i className="map-pin map-pin--one" /><i className="map-pin map-pin--two" /><i className="map-pin map-pin--three" />
+          <div className="map-stamp">TAP<br /><b>PIN</b><br />TO FILTER</div>
+        </div>
       </section>
       <section className="lucknow-explore">
         <div className="section-heading"><div><span className="eyebrow">EXPLORE BY NEIGHBOURHOOD</span><h2>Every area has a flavour.</h2></div><span className="result-count">{filtered.length} places</span></div>
@@ -80,13 +155,20 @@ const Lucknow = () => {
           {filtered.map((restaurant) => (
             <article className="lucknow-card" key={restaurant.id} style={{ '--card-color': restaurant.color }}>
               <button className="lucknow-card__image" onClick={() => navigate(`/restaurant/${restaurant.id}`)}>
-                <img src={restaurant.cover} alt="" />
+                <img src={restaurant.cover} alt="" loading="lazy" />
                 <span className="lucknow-card__badge">{restaurant.open ? 'OPEN NOW' : 'CLOSED'}</span>
                 <span className="lucknow-card__play">▶</span>
               </button>
               <div className="lucknow-card__body">
                 <div className="lucknow-card__title">
-                  <div><span className="eyebrow">{restaurant.areaLabel} · {restaurant.eta}</span><h3>{restaurant.name}</h3><p>{restaurant.cuisine} · {restaurant.price}</p></div>
+                  <div>
+                    <span className="eyebrow">
+                      {restaurant.areaLabel} · {restaurant.eta}
+                      {restaurant.distanceKm !== null ? ` · ${restaurant.distanceKm} km` : ''}
+                    </span>
+                    <h3>{restaurant.name}</h3>
+                    <p>{restaurant.cuisine} · {restaurant.price}</p>
+                  </div>
                   <span className="card-rating">★ {restaurant.rating}</span>
                 </div>
                 <p className="lucknow-card__featured">“{restaurant.featured}”</p>

@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import BrandMark from '../../components/BrandMark'
 import api from '../../lib/api'
 import { getMenuItem, getRestaurant, reels as staticReels } from '../../lib/marketData'
 import { addToCart, cartCount } from '../../lib/cart'
 import { getLikedIds, getSavedIds, toggleLiked, toggleSaved } from '../../lib/demoData'
 import '../../App.css'
+
+const PLAYLIST_FILTERS = ['All reels', 'Fresh batch', 'Verified order', 'Restaurant']
 
 const Reels = () => {
   const navigate = useNavigate()
@@ -13,10 +16,15 @@ const Reels = () => {
   const restaurantFilter = searchParams.get('restaurant')
 
   const [liveReels, setLiveReels] = useState([])
+  const [playlist, setPlaylist] = useState('All reels')
   const [likedIds, setLikedIds] = useState(() => getLikedIds())
   const [savedIds, setSavedIds] = useState(() => getSavedIds())
+  const [muted, setMuted] = useState(true)
+  const [burst, setBurst] = useState(false)
+  const [reportedId, setReportedId] = useState('')
   const [copiedId, setCopiedId] = useState('')
   const [added, setAdded] = useState('')
+  const touchStartY = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -48,11 +56,17 @@ const Reels = () => {
   }, [])
 
   const allReels = useMemo(() => {
-    const combined = [...liveReels, ...staticReels]
-    if (!restaurantFilter) return combined
-    const matching = combined.filter((reel) => reel.restaurantId === restaurantFilter)
-    return matching.length ? matching : combined
-  }, [liveReels, restaurantFilter])
+    let combined = [...liveReels, ...staticReels]
+    if (restaurantFilter) {
+      const matching = combined.filter((reel) => reel.restaurantId === restaurantFilter)
+      if (matching.length) combined = matching
+    }
+    if (playlist !== 'All reels') {
+      const matching = combined.filter((reel) => reel.source === playlist)
+      if (matching.length) combined = matching
+    }
+    return combined
+  }, [liveReels, playlist, restaurantFilter])
 
   const [activeId, setActiveId] = useState(initialReelParam || '')
 
@@ -84,17 +98,38 @@ const Reels = () => {
     [activeReel, allReels]
   )
 
+  const stepReel = useCallback((delta) => {
+    const nextIdx = (activeIndex + delta + allReels.length) % allReels.length
+    setActiveId(allReels[nextIdx].id)
+  }, [activeIndex, allReels])
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === 'ArrowDown') { event.preventDefault(); stepReel(1) }
+      if (event.key === 'ArrowUp') { event.preventDefault(); stepReel(-1) }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [stepReel])
+
   const handleAdd = () => {
-    addToCart(activeItem, activeRestaurant.id)
+    addToCart(activeItem, activeRestaurant.id, { reelId: activeReel.id })
     setAdded(activeItem.id)
     window.setTimeout(() => setAdded(''), 1800)
   }
 
-  const handleLike = async (reel) => {
+  const handleLike = async (reel, forceLike = false) => {
+    if (forceLike && likedIds.includes(reel.id)) return
     setLikedIds(toggleLiked(reel.id))
     if (reel.isLiveApi) {
       try { await api.post('/api/food/like', { foodId: reel.id }) } catch { /* keep local feedback */ }
     }
+  }
+
+  const handleDoubleTap = () => {
+    handleLike(activeReel, true)
+    setBurst(true)
+    window.setTimeout(() => setBurst(false), 650)
   }
 
   const handleSave = async (reel) => {
@@ -106,16 +141,21 @@ const Reels = () => {
 
   const handleShare = async (reel) => {
     const shareUrl = `${window.location.origin}/reels?reel=${reel.id}`
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-    } catch { /* fallback silently */ }
+    try { await navigator.clipboard.writeText(shareUrl) } catch { /* fallback silently */ }
     setCopiedId(reel.id)
     window.setTimeout(() => setCopiedId(''), 1800)
   }
 
-  const stepReel = (delta) => {
-    const nextIdx = (activeIndex + delta + allReels.length) % allReels.length
-    setActiveId(allReels[nextIdx].id)
+  const handleTouchStart = (e) => {
+    touchStartY.current = e.touches?.[0]?.clientY ?? null
+  }
+
+  const handleTouchEnd = (e) => {
+    if (touchStartY.current === null) return
+    const endY = e.changedTouches?.[0]?.clientY ?? touchStartY.current
+    const diff = touchStartY.current - endY
+    if (Math.abs(diff) > 45) stepReel(diff > 0 ? 1 : -1)
+    touchStartY.current = null
   }
 
   const isLiked = likedIds.includes(activeReel.id)
@@ -126,21 +166,49 @@ const Reels = () => {
     <main className="reels-page">
       <header className="reels-topbar">
         <button className="reels-back" onClick={() => navigate('/')} aria-label="Back to discover">←</button>
-        <div className="reels-brand"><span className="logo-mark">C</span><span>craveo</span><small>VISUAL FOOD NETWORK</small></div>
+        <div className="reels-brand"><BrandMark compact dark /><small>VISUAL FOOD NETWORK</small></div>
         <button className="reels-cart" onClick={() => navigate('/cart')} aria-label="Open cart">Bag <span>{cartCount()}</span></button>
       </header>
+
+      <div className="reels-playlists" role="tablist" aria-label="Reel playlists">
+        {PLAYLIST_FILTERS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={playlist === item}
+            className={`reel-playlist-pill ${playlist === item ? 'is-active' : ''}`}
+            onClick={() => { setPlaylist(item); setActiveId('') }}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
       <div className="reels-layout">
         <section className="reels-stage" aria-label="Food reels">
-          <div className="reel-card" style={{ '--reel-accent': activeReel.accent }}>
+          <div
+            className="reel-card"
+            style={{ '--reel-accent': activeReel.accent }}
+            onDoubleClick={handleDoubleTap}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          >
             {activeReel.video ? (
-              <video key={activeReel.id} src={activeReel.video} className="reel-card__image" autoPlay muted loop playsInline controls={false} />
+              <video key={activeReel.id} src={activeReel.video} className="reel-card__image" autoPlay muted={muted} loop playsInline controls={false} />
             ) : (
               <img src={activeReel.image} alt={activeItem.name} className="reel-card__image" />
             )}
             <div className="reel-card__veil" />
+            {burst && <div className="reel-heart-burst" aria-hidden="true">♥</div>}
             <div className="reel-card__top">
               <span className="reel-source">{activeReel.source}</span>
               <div className="reel-nav-controls">
+                {activeReel.video && (
+                  <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute video' : 'Mute video'}>
+                    {muted ? '🔇' : '🔊'}
+                  </button>
+                )}
                 <button type="button" onClick={() => stepReel(-1)} aria-label="Previous reel">↑</button>
                 <button type="button" onClick={() => stepReel(1)} aria-label="Next reel">↓</button>
                 <span className="reel-duration">{activeReel.duration}</span>
@@ -173,6 +241,9 @@ const Reels = () => {
               <button type="button" onClick={() => handleShare(activeReel)} aria-label="Share this reel">
                 ↗<small>{copiedId === activeReel.id ? 'Copied' : 'Share'}</small>
               </button>
+              <button type="button" onClick={() => setReportedId(activeReel.id)} aria-label="Report this reel">
+                ⚑<small>{reportedId === activeReel.id ? 'Flagged' : 'Report'}</small>
+              </button>
             </div>
           </div>
           <div className="reel-progress">
@@ -183,7 +254,7 @@ const Reels = () => {
         </section>
         <aside className="reels-rail">
           <div className="reels-rail__heading">
-            <span className="eyebrow">{restaurantFilter ? 'RESTAURANT REELS' : 'SCROLL TO TASTE'}</span>
+            <span className="eyebrow">{restaurantFilter ? 'RESTAURANT REELS' : 'SCROLL OR USE ↑ ↓'}</span>
             <h2>For your next craving.</h2>
           </div>
           {orderedReels.map((reel) => {
@@ -191,13 +262,13 @@ const Reels = () => {
             const item = resolveReelDish(reel)
             return (
               <button className={`reel-thumb ${reel.id === activeReel.id ? 'is-active' : ''}`} key={reel.id} onClick={() => setActiveId(reel.id)}>
-                <img src={reel.image} alt="" />
+                <img src={reel.image} alt="" loading="lazy" />
                 <span><strong>{item.name}</strong><small>{restaurant.name} · {reel.source}</small></span>
                 <i>→</i>
               </button>
             )
           })}
-          <div className="reels-rail__note"><span>✳</span><p>Every bite is linked to a live menu. No mystery food, no dead ends.</p></div>
+          <div className="reels-rail__note"><span>✳</span><p>Double-tap a reel to like, or tap Order to track reel-to-order attribution directly in Partner Studio.</p></div>
         </aside>
       </div>
     </main>

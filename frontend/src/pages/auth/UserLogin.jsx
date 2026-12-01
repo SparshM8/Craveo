@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import BrandMark from '../../components/BrandMark';
 import '../../styles/auth-shared.css';
 import api from '../../lib/api';
 
@@ -33,6 +34,7 @@ const UserLogin = () => {
     <div className="auth-page-wrapper">
       <div className="auth-card" role="region" aria-labelledby="user-login-title">
         <header>
+          <div className="auth-brand"><BrandMark compact /></div>
           <h1 id="user-login-title" className="auth-title">Welcome back</h1>
           <p className="auth-subtitle">Sign in to continue your food journey.</p>
         </header>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import BrandMark from '../../components/BrandMark';
 import '../../styles/auth-shared.css';
 import api from '../../lib/api';
 
@@ -33,6 +34,7 @@ const FoodPartnerLogin = () => {
     <div className="auth-page-wrapper">
       <div className="auth-card" role="region" aria-labelledby="partner-login-title">
         <header>
+          <div className="auth-brand"><BrandMark compact /></div>
           <h1 id="partner-login-title" className="auth-title">Partner login</h1>
           <p className="auth-subtitle">Upload dish reels and manage your kitchen on Craveo.</p>
         </header>

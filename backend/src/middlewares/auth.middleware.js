@@ -2,11 +2,21 @@ const foodPartnerModel = require('../models/foodpartner.model');
 const userModel = require('../models/user.model');
 const jwt = require('jsonwebtoken');
 
+let warnedShortSecret = false;
+
 function getJwtSecret() {
-    if (!process.env.JWT_SECRET) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
         throw new Error('JWT_SECRET is not configured');
     }
-    return process.env.JWT_SECRET;
+    if (process.env.NODE_ENV === 'production' && secret.length < 32) {
+        throw new Error('JWT_SECRET must be at least 32 characters in production');
+    }
+    if (!warnedShortSecret && secret.length < 16 && process.env.NODE_ENV !== 'test') {
+        warnedShortSecret = true;
+        console.warn('Security warning: JWT_SECRET should be at least 32 characters.');
+    }
+    return secret;
 }
 
 async function findWithoutPassword(model, id) {
@@ -37,7 +47,7 @@ async function resolveActorFromToken(token) {
         const user = await findWithoutPassword(userModel, decoded.id);
         return user ? { actor: user, role: 'user' } : null;
     }
-    // Backward compatibility for tokens issued without a role claim.
+    // Backward compatibility only when legacy tokens lack a role claim.
     const user = await findWithoutPassword(userModel, decoded.id);
     if (user) return { actor: user, role: 'user' };
     const foodPartner = await findWithoutPassword(foodPartnerModel, decoded.id);
@@ -45,35 +55,32 @@ async function resolveActorFromToken(token) {
     return null;
 }
 
-async function authFoodPartnerMiddleware(req, res, next) {
-    const token = req.cookies?.token;
-    if (!token) return res.status(401).json({ message: 'Please login first' });
+function createRoleMiddleware(expectedRole, missingMessage) {
+    const targetModel = expectedRole === 'food-partner' ? foodPartnerModel : userModel;
+    const targetProp = expectedRole === 'food-partner' ? 'foodPartner' : 'user';
 
-    try {
-        const decoded = jwt.verify(token, getJwtSecret());
-        const foodPartner = await findWithoutPassword(foodPartnerModel, decoded.id);
-        if (!foodPartner) return res.status(401).json({ message: 'Food partner login required' });
-        req.foodPartner = foodPartner;
-        next();
-    } catch {
-        return res.status(401).json({ message: 'Invalid token' });
-    }
+    return async function roleMiddleware(req, res, next) {
+        const token = req.cookies?.token;
+        if (!token) return res.status(401).json({ message: 'Please login first' });
+
+        try {
+            const decoded = jwt.verify(token, getJwtSecret());
+            if (decoded.role && decoded.role !== expectedRole) {
+                return res.status(403).json({ message: missingMessage });
+            }
+            const actor = await findWithoutPassword(targetModel, decoded.id);
+            if (!actor) return res.status(401).json({ message: missingMessage });
+            req[targetProp] = actor;
+            req.authRole = expectedRole;
+            next();
+        } catch {
+            return res.status(401).json({ message: 'Invalid token' });
+        }
+    };
 }
 
-async function authUserMiddleware(req, res, next) {
-    const token = req.cookies?.token;
-    if (!token) return res.status(401).json({ message: 'Please login first' });
-
-    try {
-        const decoded = jwt.verify(token, getJwtSecret());
-        const user = await findWithoutPassword(userModel, decoded.id);
-        if (!user) return res.status(401).json({ message: 'User login required' });
-        req.user = user;
-        next();
-    } catch {
-        return res.status(401).json({ message: 'Invalid token' });
-    }
-}
+const authFoodPartnerMiddleware = createRoleMiddleware('food-partner', 'Food partner login required');
+const authUserMiddleware = createRoleMiddleware('user', 'User login required');
 
 async function optionalUserMiddleware(req, res, next) {
     const token = req.cookies?.token;
@@ -83,8 +90,10 @@ async function optionalUserMiddleware(req, res, next) {
         const resolved = await resolveActorFromToken(token);
         if (resolved?.role === 'user') {
             req.user = resolved.actor;
+            req.authRole = 'user';
         } else if (resolved?.role === 'food-partner') {
             req.foodPartner = resolved.actor;
+            req.authRole = 'food-partner';
         }
     } catch {
         // Ignore expired/invalid tokens on public discovery endpoints.

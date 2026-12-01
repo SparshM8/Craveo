@@ -15,7 +15,9 @@ const findRestaurantByIdOrSlug = async (idOrSlug) => {
 };
 
 const listRestaurants = async (req, res) => {
-    const { city = 'Lucknow', area, category, q, lat, lng, radius = 12000, limit = 40, mine } = req.query;
+    const { city = 'Lucknow', area, category, q, lat, lng, radius = 12000, limit = 40, page = 1, mine } = req.query;
+    const parsedPage = Math.max(1, Number.parseInt(page, 10) || 1);
+    const parsedLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 40));
     const filter = { city, status: { $in: ['open', 'paused'] } };
     if (mine === 'true' && req.foodPartner?._id) {
         filter.owner = req.foodPartner._id;
@@ -25,7 +27,7 @@ const listRestaurants = async (req, res) => {
         filter.cuisines = { $regex: new RegExp(escapeRegex(category), 'i') };
     }
     if (q) {
-        const safeQ = escapeRegex(String(q).trim());
+        const safeQ = escapeRegex(String(q).trim().slice(0, 80));
         if (safeQ) {
             filter.$or = [
                 { name: { $regex: safeQ, $options: 'i' } },
@@ -44,12 +46,15 @@ const listRestaurants = async (req, res) => {
         };
     }
 
-    const restaurants = await Restaurant.find(filter)
+    const query = Restaurant.find(filter)
         .sort({ openNow: -1, 'ratings.craveo.rating': -1 })
-        .limit(Math.min(Number(limit) || 40, 100))
+        .skip((parsedPage - 1) * parsedLimit)
+        .limit(parsedLimit)
         .lean();
 
-    return res.json({ city, restaurants, source: 'craveo-canonical-catalog' });
+    const restaurants = await query;
+
+    return res.json({ city, page: parsedPage, limit: parsedLimit, restaurants, source: 'craveo-canonical-catalog' });
 };
 
 const getRestaurant = async (req, res) => {
@@ -76,7 +81,7 @@ const getRestaurantMenu = async (req, res) => {
     if (category) filter.category = String(category);
     if (vegetarian === 'true') filter.vegetarian = true;
     if (q) {
-        const safeQ = escapeRegex(String(q).trim());
+        const safeQ = escapeRegex(String(q).trim().slice(0, 80));
         if (safeQ) {
             filter.$or = [
                 { name: { $regex: safeQ, $options: 'i' } },
@@ -103,9 +108,9 @@ const createMenuItem = async (req, res) => {
 
     const menuItem = await MenuItem.create({
         restaurant: restaurant._id,
-        name: name.trim(),
-        description: typeof description === 'string' ? description.trim() : '',
-        category: category?.trim() || 'Popular',
+        name: name.trim().slice(0, 120),
+        description: typeof description === 'string' ? description.trim().slice(0, 400) : '',
+        category: category?.trim().slice(0, 60) || 'Popular',
         priceMinor: Math.round(Number(price) * 100),
         vegetarian: Boolean(vegetarian),
         spiceLevel: Number.isFinite(Number(spiceLevel)) ? Number(spiceLevel) : 2,
@@ -128,29 +133,40 @@ const toggleMenuItemAvailability = async (req, res) => {
     }
 
     item.available = req.body?.available !== undefined ? Boolean(req.body.available) : !item.available;
+    if (req.body?.freshBatch !== undefined) {
+        item.freshBatch = {
+            active: Boolean(req.body.freshBatch.active),
+            label: req.body.freshBatch.label ? String(req.body.freshBatch.label).trim().slice(0, 80) : 'Fresh kitchen batch',
+            remaining: Number.isFinite(Number(req.body.freshBatch.remaining)) ? Number(req.body.freshBatch.remaining) : 12,
+        };
+    }
     await item.save();
     return res.status(200).json({ message: 'Menu item updated', menuItem: item });
 };
 
 const claimOrCreateRestaurant = async (req, res) => {
-    const { name, area, address, cuisines, priceBand, description } = req.body || {};
+    const { name, area, address, cuisines, priceBand, description, lat, lng } = req.body || {};
     if (!name?.trim() || !area?.trim() || !address?.trim()) {
         return res.status(400).json({ message: 'Restaurant name, area, and address are required' });
     }
 
     const baseSlug = toSlug(name);
-    const slug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
+    const suffix = Math.random().toString(36).slice(2, 6);
+    const slug = `${baseSlug}-${suffix}`;
+    const coords = Number.isFinite(Number(lng)) && Number.isFinite(Number(lat))
+        ? [Number(lng), Number(lat)]
+        : [80.9462, 26.8467];
 
     const restaurant = await Restaurant.create({
-        name: name.trim(),
+        name: name.trim().slice(0, 120),
         slug,
         city: 'Lucknow',
         area: toSlug(area),
-        address: address.trim(),
+        address: address.trim().slice(0, 240),
         cuisines: Array.isArray(cuisines) ? cuisines : String(cuisines || 'Awadhi').split(',').map((s) => s.trim()).filter(Boolean),
-        description: description?.trim() || '',
+        description: description?.trim().slice(0, 400) || '',
         priceBand: ['₹', '₹₹', '₹₹₹', '₹₹₹₹'].includes(priceBand) ? priceBand : '₹₹',
-        location: { type: 'Point', coordinates: [80.9462, 26.8467] },
+        location: { type: 'Point', coordinates: coords },
         openNow: true,
         status: 'open',
         etaMinutes: { min: 25, max: 35 },
@@ -161,19 +177,23 @@ const claimOrCreateRestaurant = async (req, res) => {
 };
 
 const getRestaurantReviews = async (req, res) => {
-    const restaurantKey = String(req.params.id);
+    const restaurantKey = String(req.params.id).slice(0, 80);
+    const page = Math.max(1, Number.parseInt(req.query?.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query?.limit, 10) || 20));
     const reviews = await RestaurantReview.find({ restaurantId: restaurantKey })
         .populate('user', 'fullName')
         .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
         .lean();
     const averageRating = reviews.length
         ? Number((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1))
         : null;
-    return res.status(200).json({ reviews, reviewCount: reviews.length, averageRating });
+    return res.status(200).json({ page, limit, reviews, reviewCount: reviews.length, averageRating });
 };
 
 const createRestaurantReview = async (req, res) => {
-    const restaurantKey = String(req.params.id);
+    const restaurantKey = String(req.params.id).slice(0, 80);
     const { rating, comment } = req.body || {};
     const parsedRating = Number(rating);
     if (!Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {

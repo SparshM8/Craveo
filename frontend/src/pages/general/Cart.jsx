@@ -86,17 +86,23 @@ const Cart = () => {
                 <span className="eyebrow">YOUR BITES</span>
                 <button onClick={() => navigate(`/restaurant/${restaurant.id}`)}>Add more +</button>
               </div>
-              {cart.items.map((item) => (
-                <div className="cart-item" key={item.itemId}>
-                  <img src={item.image} alt="" />
-                  <div><h3>{item.name}</h3><strong>₹{item.price}</strong></div>
-                  <div className="quantity-control">
-                    <button onClick={() => update(item.itemId, item.quantity - 1)} aria-label={`Decrease ${item.name}`}>−</button>
-                    <span>{item.quantity}</span>
-                    <button onClick={() => update(item.itemId, item.quantity + 1)} aria-label={`Increase ${item.name}`}>+</button>
+              {cart.items.map((item) => {
+                const key = item.lineId || item.itemId
+                return (
+                  <div className="cart-item" key={key}>
+                    <img src={item.image} alt="" />
+                    <div>
+                      <h3>{item.name}{item.selectedOption ? ` (${item.selectedOption})` : ''}</h3>
+                      <strong>₹{item.price}{item.reelId ? ' · via Reel' : ''}</strong>
+                    </div>
+                    <div className="quantity-control">
+                      <button onClick={() => update(key, item.quantity - 1)} aria-label={`Decrease ${item.name}`}>−</button>
+                      <span>{item.quantity}</span>
+                      <button onClick={() => update(key, item.quantity + 1)} aria-label={`Increase ${item.name}`}>+</button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
               <label className="address-field">
                 <span>KITCHEN INSTRUCTIONS (OPTIONAL)</span>
                 <input value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="e.g., Less spicy, extra green chutney" maxLength={200} />

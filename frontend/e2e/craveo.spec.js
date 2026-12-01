@@ -123,6 +123,7 @@ test('completes the reel-to-order discovery journey', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'Orders' })).toBeVisible()
   await expect(page.getByText(/ORDER CRV-/)).toBeVisible()
+  await expect(page.getByText(/PREVIEW ORDER/)).toBeVisible()
   await expect(page.locator('.order-status')).toHaveText(/Confirmed/)
 })
 
@@ -178,4 +179,29 @@ test('manages diner address book and renders Partner Studio', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Kitchen Console' })).toBeVisible()
   await page.getByRole('button', { name: 'Claim Restaurant' }).click()
   await expect(page.getByText('Claim & publish your Lucknow restaurant')).toBeVisible()
+})
+
+test('supports Reels playlist attribution, portion variants, and Lucknow interactive map', async ({ page }) => {
+  await page.goto('/reels')
+  await page.getByRole('tab', { name: 'Fresh batch' }).click()
+  await page.getByRole('button', { name: /Order/ }).click()
+  await page.getByRole('button', { name: /Open cart/ }).click()
+  await expect(page.getByText(/via Reel/)).toBeVisible()
+  await page.getByRole('button', { name: /Place order/ }).click()
+  await expect(page.getByText('Discovered on Reel')).toBeVisible()
+
+  await page.goto('/partner')
+  await page.getByRole('button', { name: 'Reel ROI' }).click()
+  await expect(page.getByText('Reel-to-Order Attribution')).toBeVisible()
+
+  await page.goto('/restaurant/lk-001')
+  await expect(page.getByText(/Live charcoal batch/)).toBeVisible()
+  await page.getByRole('button', { name: /Full \(4 pcs\)/ }).click()
+  await expect(page.getByText('₹600')).toBeVisible()
+
+  await page.goto('/lucknow')
+  await page.getByRole('button', { name: 'CHOWK', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Chowk Kebab Lab' })).toBeVisible()
+  await page.getByRole('button', { name: /Sort Near Me/ }).click()
+  await expect(page.getByText(/\d+(\.\d+)? km/).first()).toBeVisible()
 })

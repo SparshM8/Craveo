@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import BrandMark from '../../components/BrandMark';
 import '../../styles/auth-shared.css';
 import api from '../../lib/api';
 
@@ -17,8 +18,8 @@ const FoodPartnerRegister = () => {
     const password = e.target.password.value;
     const address = e.target.address.value.trim();
 
-    if (!businessName || !contactName || !phone || !address || !email || password.length < 6) {
-      setError('Complete all restaurant details and choose a password of at least 6 characters.');
+    if (!businessName || !contactName || !phone || !address || !email || password.length < 8) {
+      setError('Complete all restaurant details and choose a password of at least 8 characters.');
       return;
     }
 
@@ -45,6 +46,7 @@ const FoodPartnerRegister = () => {
     <div className="auth-page-wrapper">
       <div className="auth-card" role="region" aria-labelledby="partner-register-title">
         <header>
+          <div className="auth-brand"><BrandMark compact /></div>
           <h1 id="partner-register-title" className="auth-title">Partner sign up</h1>
           <p className="auth-subtitle">Turn real kitchen moments into orders on Craveo.</p>
         </header>
@@ -72,7 +74,7 @@ const FoodPartnerRegister = () => {
           </div>
           <div className="field-group">
             <label htmlFor="password">Password</label>
-            <input id="password" name="password" type="password" placeholder="At least 6 characters" autoComplete="new-password" required />
+            <input id="password" name="password" type="password" placeholder="At least 8 characters" autoComplete="new-password" required />
           </div>
           <div className="field-group">
             <label htmlFor="address">Address</label>

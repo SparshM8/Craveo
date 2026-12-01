@@ -125,3 +125,5 @@ body, .auth-card, .field-group input { transition: background 200ms ease, color 
 
 .auth-error { margin: 0; padding: 10px 12px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger); font-size: .82rem; font-weight: 600; }
 button.auth-submit:disabled { opacity: .65; cursor: wait; }
+
+.auth-brand { display: flex; justify-content: center; margin-bottom: 12px; }

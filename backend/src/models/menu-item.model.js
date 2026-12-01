@@ -1,4 +1,9 @@
-const mongoose = require('mongoose')
+const mongoose = require('mongoose');
+
+const variantSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  priceDeltaMinor: { type: Number, default: 0 },
+}, { _id: false });
 
 const menuItemSchema = new mongoose.Schema({
   restaurant: { type: mongoose.Schema.Types.ObjectId, ref: 'restaurant', required: true, index: true },
@@ -11,14 +16,21 @@ const menuItemSchema = new mongoose.Schema({
   available: { type: Boolean, default: true, index: true },
   vegetarian: Boolean,
   spiceLevel: { type: Number, min: 0, max: 5 },
+  variants: { type: [variantSchema], default: [] },
+  freshBatch: {
+    active: { type: Boolean, default: false },
+    label: String,
+    remaining: { type: Number, min: 0 },
+    expiresAt: Date,
+  },
   providerRefs: {
     zomatoItemId: String,
     swiggyItemId: String,
     toingItemId: String,
   },
   lastSyncedAt: Date,
-}, { timestamps: true })
+}, { timestamps: true });
 
-menuItemSchema.index({ restaurant: 1, available: 1, category: 1 })
+menuItemSchema.index({ restaurant: 1, available: 1, category: 1 });
 
-module.exports = mongoose.model('menuitem', menuItemSchema)
+module.exports = mongoose.model('menuitem', menuItemSchema);

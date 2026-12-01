@@ -8,15 +8,15 @@
   --color-text-secondary: #536269;
   --color-accent: #ff684d;
   --color-accent-hover: #e4533b;
-  --color-danger: #e4533b;
+  --color-danger: #b41340;
   --color-brand-deep: #18272d;
   --color-brand-gold: #c6e86b;
 
-  --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius-md: 16px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
 
-  --font-stack: system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-stack: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -42,7 +42,7 @@
     --color-text-secondary: #536269;
     --color-accent: #ff684d;
     --color-accent-hover: #e4533b;
-    --color-danger: #e4533b;
+    --color-danger: #b41340;
     --color-brand-deep: #18272d;
     --color-brand-gold: #c6e86b;
     --shadow-sm: 0 1px 2px rgba(0,0,0,.5);

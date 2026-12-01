@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import BrandMark from '../../components/BrandMark';
 import '../../styles/auth-shared.css';
 import api from '../../lib/api';
 
@@ -20,8 +21,8 @@ const UserRegister = () => {
       setError('Please enter your name.');
       return;
     }
-    if (!email || password.length < 6) {
-      setError('Enter a valid email and a password of at least 6 characters.');
+    if (!email || password.length < 8) {
+      setError('Enter a valid email and a password of at least 8 characters.');
       return;
     }
 
@@ -41,6 +42,7 @@ const UserRegister = () => {
     <div className="auth-page-wrapper">
       <div className="auth-card" role="region" aria-labelledby="user-register-title">
         <header>
+          <div className="auth-brand"><BrandMark compact /></div>
           <h1 id="user-register-title" className="auth-title">Create your account</h1>
           <p className="auth-subtitle">Join to explore and enjoy delicious meals.</p>
         </header>
@@ -64,7 +66,7 @@ const UserRegister = () => {
           </div>
           <div className="field-group">
             <label htmlFor="password">Password</label>
-            <input id="password" name="password" type="password" placeholder="At least 6 characters" autoComplete="new-password" required />
+            <input id="password" name="password" type="password" placeholder="At least 8 characters" autoComplete="new-password" required />
           </div>
           {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="auth-submit" type="submit" disabled={loading}>

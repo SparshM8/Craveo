@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import BrandMark from '../../components/BrandMark'
 import api from '../../lib/api'
 import { addToCart } from '../../lib/cart'
 import { categories, demoBites, getLikedIds, getSavedIds, toggleLiked, toggleSaved } from '../../lib/demoData'
@@ -21,7 +22,7 @@ const Icon = ({ name, size = 20 }) => {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
-const Logo = () => <div className="logo-lockup" aria-label="Craveo"><span className="logo-mark">C</span><span className="logo-name">craveo</span></div>
+const Logo = () => <BrandMark />
 
 const mapFood = (item) => {
   const partner = item.foodPartner && typeof item.foodPartner === 'object' ? item.foodPartner : null
@@ -50,7 +51,7 @@ const mapFood = (item) => {
 }
 
 const Media = ({ bite, className = '' }) => bite.image
-  ? <img src={bite.image} alt={bite.name} className={className} />
+  ? <img src={bite.image} alt={bite.name} className={className} loading="lazy" />
   : bite.video
     ? <video src={bite.video} className={className} muted loop autoPlay playsInline preload="metadata" />
     : <div className={`${className} media-fallback`} aria-label="Food preview" />

@@ -1,12 +1,12 @@
 export const lucknowAreas = [
-  { id: 'gomti-nagar', name: 'Gomti Nagar', mood: 'new Lucknow energy', count: 24 },
-  { id: 'hazratganj', name: 'Hazratganj', mood: 'old-school charm', count: 18 },
-  { id: 'aminabad', name: 'Aminabad', mood: 'street-food theatre', count: 31 },
-  { id: 'chowk', name: 'Chowk', mood: 'Awadhi soul', count: 27 },
-  { id: 'indira-nagar', name: 'Indira Nagar', mood: 'everyday favourites', count: 22 },
-  { id: 'aliganj', name: 'Aliganj', mood: 'cafés and comfort', count: 16 },
-  { id: 'charbagh', name: 'Charbagh', mood: 'always moving', count: 13 },
-  { id: 'ashiyana', name: 'Ashiyana', mood: 'family tables', count: 15 },
+  { id: 'gomti-nagar', name: 'Gomti Nagar', mood: 'new Lucknow energy', count: 24, lat: 26.8633, lng: 81.0032 },
+  { id: 'hazratganj', name: 'Hazratganj', mood: 'old-school charm', count: 18, lat: 26.8489, lng: 80.9422 },
+  { id: 'aminabad', name: 'Aminabad', mood: 'street-food theatre', count: 31, lat: 26.8473, lng: 80.9277 },
+  { id: 'chowk', name: 'Chowk', mood: 'Awadhi soul', count: 27, lat: 26.8648, lng: 80.9096 },
+  { id: 'indira-nagar', name: 'Indira Nagar', mood: 'everyday favourites', count: 22, lat: 26.8794, lng: 80.9922 },
+  { id: 'aliganj', name: 'Aliganj', mood: 'cafés and comfort', count: 16, lat: 26.8902, lng: 80.9412 },
+  { id: 'charbagh', name: 'Charbagh', mood: 'always moving', count: 13, lat: 26.8318, lng: 80.9192 },
+  { id: 'ashiyana', name: 'Ashiyana', mood: 'family tables', count: 15, lat: 26.7944, lng: 80.9125 },
 ]
 
 export const lucknowCategories = ['All food', 'Awadhi', 'Kebabs', 'Biryani', 'Chaat', 'Cafés', 'Desserts', 'Late night', 'Vegetarian']
@@ -17,6 +17,8 @@ export const lucknowRestaurants = [
     name: 'Awadh Smoke House',
     area: 'gomti-nagar',
     areaLabel: 'Gomti Nagar',
+    lat: 26.8633,
+    lng: 81.0032,
     cuisine: 'Awadhi · Kebabs',
     category: 'Awadhi',
     rating: '4.7',
@@ -35,6 +37,8 @@ export const lucknowRestaurants = [
     name: 'Dastarkhwan 2.0',
     area: 'hazratganj',
     areaLabel: 'Hazratganj',
+    lat: 26.8489,
+    lng: 80.9422,
     cuisine: 'Mughlai · Biryani',
     category: 'Biryani',
     rating: '4.6',
@@ -53,6 +57,8 @@ export const lucknowRestaurants = [
     name: 'Aminabad Chaat Co.',
     area: 'aminabad',
     areaLabel: 'Aminabad',
+    lat: 26.8473,
+    lng: 80.9277,
     cuisine: 'Chaat · Street food',
     category: 'Chaat',
     rating: '4.8',
@@ -71,6 +77,8 @@ export const lucknowRestaurants = [
     name: 'Chowk Kebab Lab',
     area: 'chowk',
     areaLabel: 'Chowk',
+    lat: 26.8648,
+    lng: 80.9096,
     cuisine: 'Kebabs · North Indian',
     category: 'Kebabs',
     rating: '4.9',
@@ -89,6 +97,8 @@ export const lucknowRestaurants = [
     name: 'Ganj & Grain',
     area: 'hazratganj',
     areaLabel: 'Hazratganj',
+    lat: 26.8505,
+    lng: 80.9462,
     cuisine: 'Café · Breakfast',
     category: 'Cafés',
     rating: '4.5',
@@ -107,6 +117,8 @@ export const lucknowRestaurants = [
     name: 'Malai & Co.',
     area: 'indira-nagar',
     areaLabel: 'Indira Nagar',
+    lat: 26.8794,
+    lng: 80.9922,
     cuisine: 'Desserts · Bakery',
     category: 'Desserts',
     rating: '4.7',
@@ -125,6 +137,8 @@ export const lucknowRestaurants = [
     name: 'The Veg Table',
     area: 'aliganj',
     areaLabel: 'Aliganj',
+    lat: 26.8902,
+    lng: 80.9412,
     cuisine: 'Vegetarian · North Indian',
     category: 'Vegetarian',
     rating: '4.6',
@@ -143,6 +157,8 @@ export const lucknowRestaurants = [
     name: 'Night Shift Bites',
     area: 'gomti-nagar',
     areaLabel: 'Gomti Nagar',
+    lat: 26.8588,
+    lng: 81.0086,
     cuisine: 'Late night · Comfort food',
     category: 'Late night',
     rating: '4.4',
@@ -157,6 +173,18 @@ export const lucknowRestaurants = [
     sources: { google: '4.4', zomato: '4.2', swiggy: '4.4', craveo: '4.7' },
   },
 ]
+
+export function haversineKm(lat1, lng1, lat2, lng2) {
+  if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return null
+  const R = 6371
+  const toRad = (deg) => (deg * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return Number((2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1))
+}
 
 export const sourceLabels = { google: 'Google Maps', zomato: 'Zomato', swiggy: 'Swiggy', craveo: 'Craveo diners' }
 export const getLucknowRestaurant = (id) => lucknowRestaurants.find((restaurant) => restaurant.id === id) || lucknowRestaurants[0]

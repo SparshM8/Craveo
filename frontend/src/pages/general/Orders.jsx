@@ -25,12 +25,28 @@ const Orders = () => {
 
   useEffect(() => {
     let active = true
+    let eventSource
     api.get('/api/orders').then(({ data }) => {
       if (!active || !Array.isArray(data.orders)) return
       setOrders(data.orders)
       setIsLive(true)
+      if (typeof EventSource !== 'undefined') {
+        const base = import.meta.env.VITE_API_URL || ''
+        eventSource = new EventSource(`${base}/api/orders/stream`, { withCredentials: true })
+        eventSource.addEventListener('order-update', (event) => {
+          try {
+            const payload = JSON.parse(event.data)
+            setOrders((current) => current.map((o) => (
+              o._id === payload.orderId ? { ...o, status: payload.status, paymentStatus: payload.paymentStatus } : o
+            )))
+          } catch { /* ignore malformed SSE event */ }
+        })
+      }
     }).catch(() => {})
-    return () => { active = false }
+    return () => {
+      active = false
+      if (eventSource) eventSource.close()
+    }
   }, [])
 
   const handleStatusUpdate = async (order, nextStatus) => {
@@ -76,9 +92,12 @@ const Orders = () => {
               <article className="order-card" key={orderKey}>
                 <div className="order-card__top">
                   <div>
-                    <span className="eyebrow">ORDER {displayId}</span>
+                    <span className="eyebrow">
+                      ORDER {displayId}
+                      {order.isPreviewOrder ? ' · PREVIEW ORDER' : ''}
+                    </span>
                     <h2>{order.restaurantName}</h2>
-                    <p>{new Date(order.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · {(order.mode || 'delivery').toUpperCase()}</p>
+                    <p>{new Date(order.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · {(order.mode || 'delivery').toUpperCase()} · {String(order.paymentStatus || 'pending').replace(/_/g, ' ').toUpperCase()}</p>
                   </div>
                   <span className={`order-status ${isCancelled ? 'is-cancelled' : ''}`}>
                     <i /> {isCancelled ? 'Cancelled' : STEPS[stepIndex]?.label || 'Confirmed'}
@@ -98,8 +117,11 @@ const Orders = () => {
 
                 <div className="order-items-summary">
                   {order.items.map((item) => (
-                    <span key={item.itemId}>{item.quantity}× {item.name}</span>
+                    <span key={item.lineId || item.itemId}>
+                      {item.quantity}× {item.name}{item.selectedOption ? ` (${item.selectedOption})` : ''}
+                    </span>
                   ))}
+                  {order.reelId && <span className="reel-attr-pill">Discovered on Reel</span>}
                 </div>
 
                 <div className="order-card__bottom">

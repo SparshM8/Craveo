@@ -1,0 +1,27 @@
+const STARTER_ITEM_PRICES = {
+    'paneer-01': { base: 320, variants: { Regular: 0, 'Party Pack': 220 } },
+    'naan-01': { base: 150, variants: { Single: 0, '2 Pieces': 120 } },
+    'thali-01': { base: 680, variants: { Classic: 0, Royal: 180 } },
+    'ramen-01': { base: 560, variants: { Regular: 0, 'Extra Chashu': 140 } },
+    'gyoza-01': { base: 340, variants: { '6 pcs': 0, '10 pcs': 160 } },
+    'cake-01': { base: 420, variants: { Slice: 0, 'Tub (500g)': 420 } },
+    'bun-01': { base: 240, variants: { Single: 0, 'Combo + Chai': 90 } },
+    'lk-001-1': { base: 340, variants: { 'Half (2 pcs)': 0, 'Full (4 pcs)': 260 } },
+    'lk-001-2': { base: 240, variants: { '2 pcs + 1 Sheermal': 0, '4 pcs + 2 Sheermal': 180 } },
+    'lk-002-1': { base: 380, variants: { 'Single Handi': 0, 'Family Handi': 340 } },
+    'lk-002-2': { base: 290, variants: { 'Single Handi': 0, 'Family Handi': 250 } },
+    'lk-003-1': { base: 160, variants: { Regular: 0, 'Jain / No Onion': 0 } },
+    'lk-003-2': { base: 140, variants: { Regular: 0, 'Extra Dahi': 20 } },
+    'lk-004-1': { base: 320, variants: { '4 pcs': 0, '8 pcs + 4 Roomali': 280 } },
+    'lk-004-2': { base: 280, variants: { Half: 0, Full: 190 } },
+    'lk-005-1': { base: 170, variants: { 'With Chai': 0, 'With Cold Coffee': 60 } },
+    'lk-005-2': { base: 260, variants: { Regular: 0, 'With Poached Egg': 50 } },
+    'lk-006-1': { base: 190, variants: { Cup: 0, 'Matka Family': 180 } },
+    'lk-006-2': { base: 210, variants: { Regular: 0, 'Double Rabri': 60 } },
+    'lk-007-1': { base: 295, variants: { Regular: 0, 'Deluxe Thali': 130 } },
+    'lk-007-2': { base: 245, variants: { Half: 0, Full: 175 } },
+    'lk-008-1': { base: 230, variants: { Single: 0, 'Double Roll': 190 } },
+    'lk-008-2': { base: 195, variants: { Regular: 0, 'Extra Cheese': 45 } },
+};
+
+module.exports = { STARTER_ITEM_PRICES };

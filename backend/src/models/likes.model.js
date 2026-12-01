@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
 
-
 const likeSchema = new mongoose.Schema({
     user: {
         type: mongoose.Schema.Types.ObjectId,
@@ -14,7 +13,9 @@ const likeSchema = new mongoose.Schema({
     }
 }, {
     timestamps: true
-})
+});
+
+likeSchema.index({ user: 1, food: 1 }, { unique: true });
 
 const Like = mongoose.model('like', likeSchema);
 module.exports = Like;

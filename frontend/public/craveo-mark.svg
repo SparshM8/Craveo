@@ -1,6 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
   <title>Craveo mark</title>
-  <rect width="64" height="64" rx="18" fill="#4b2117"/>
-  <path d="M42.5 17.5c-8.7-4.4-20.2-.9-24.1 7.9-3.9 8.8.2 19.5 9.2 23.1 7.2 2.9 15.4.5 19.6-5.7-2.6.8-5.6.6-8.1-.6-5.7-2.7-8.2-9.6-5.2-15.1 1.8-3.4 5-5.5 8.6-5.9z" fill="#f5b544"/>
-  <circle cx="43" cy="23" r="3" fill="#fff8f1"/>
+  <rect width="64" height="64" rx="14" fill="#18272d"/>
+  <!-- Electric Lime Steam -->
+  <path d="M25.5 19c-1.5-2.3-.5-4.7 1-6.5M32 18c-1.5-2.5-.5-5 1-7M38.5 19c-1.5-2.3-.5-4.7 1-6.5" fill="none" stroke="#c6e86b" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Coral Bowl -->
+  <path d="M13 33h38c0 10.8-8.5 19-19 19S13 43.8 13 33z" fill="#ff684d"/>
+  <path d="M18 52h28" stroke="#ff684d" stroke-width="3" stroke-linecap="round"/>
+  <!-- Location Pin Cutout + Coral Pin -->
+  <path d="M32 20c-5.8 0-10.5 4.6-10.5 10.3 0 6.8 10.5 16.2 10.5 16.2s10.5-9.4 10.5-16.2C42.5 24.6 37.8 20 32 20z" fill="#18272d"/>
+  <path d="M32 22c-4.7 0-8.5 3.7-8.5 8.3 0 5.4 8.5 13 8.5 13s8.5-7.6 8.5-13c0-4.6-3.8-8.3-8.5-8.3z" fill="#ff684d"/>
+  <circle cx="32" cy="30" r="3.4" fill="#18272d"/>
 </svg>

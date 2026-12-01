@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../lib/api'
+import { getLocalReelAnalytics } from '../../lib/cart'
 import { lucknowAreas } from '../../lib/lucknowData'
 import '../../App.css'
 
@@ -18,17 +19,16 @@ const PartnerDashboard = () => {
   const [menuItems, setMenuItems] = useState([])
   const [reels, setReels] = useState([])
   const [orders, setOrders] = useState([])
+  const [analytics, setAnalytics] = useState(() => getLocalReelAnalytics())
   const [tab, setTab] = useState('orders')
   const [statusMsg, setStatusMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
 
-  // Claim restaurant form
   const [claimName, setClaimName] = useState('')
   const [claimArea, setClaimArea] = useState('gomti-nagar')
   const [claimAddress, setClaimAddress] = useState('')
   const [claimCuisines, setClaimCuisines] = useState('Awadhi, Kebabs')
 
-  // Add menu item form
   const [dishName, setDishName] = useState('')
   const [dishPrice, setDishPrice] = useState('')
   const [dishCategory, setDishCategory] = useState('Mains')
@@ -52,6 +52,7 @@ const PartnerDashboard = () => {
         if (owned[0]) setSelectedRestaurant(owned[0])
         setReels(foodRes.data.foodItems || [])
         setOrders(ordRes.data.orders || [])
+        if (ordRes.data.analytics) setAnalytics(ordRes.data.analytics)
       })
     }).catch(() => {})
     return () => { active = false }
@@ -130,6 +131,18 @@ const PartnerDashboard = () => {
     }
   }
 
+  const handleToggleFreshBatch = async (item) => {
+    const nextActive = !item.freshBatch?.active
+    try {
+      const { data } = await api.patch(`/api/catalog/menu-items/${item._id}`, {
+        freshBatch: { active: nextActive, label: 'Fresh batch live · 12 left', remaining: 12 },
+      })
+      setMenuItems((current) => current.map((m) => (m._id === item._id ? data.menuItem : m)))
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || 'Could not update fresh batch.')
+    }
+  }
+
   const handlePartnerOrderAdvance = async (order, nextStatus) => {
     try {
       const { data } = await api.patch(`/api/orders/${order._id}/partner-status`, { status: nextStatus })
@@ -172,15 +185,16 @@ const PartnerDashboard = () => {
       )}
 
       <section className="partner-metrics" aria-label="Partner ROI metrics">
-        <div className="metric-tile"><span>RESTAURANTS</span><strong>{restaurants.length}</strong></div>
+        <div className="metric-tile"><span>REEL-ATTRIBUTED ORDERS</span><strong>{analytics.attributedOrders}</strong></div>
+        <div className="metric-tile"><span>TOTAL REVENUE</span><strong>₹{analytics.totalRevenue}</strong></div>
         <div className="metric-tile"><span>PUBLISHED REELS</span><strong>{reels.length}</strong></div>
         <div className="metric-tile"><span>LIKES & SAVES</span><strong>{totalLikes + totalSaves}</strong></div>
-        <div className="metric-tile"><span>LIVE ORDERS</span><strong>{orders.length}</strong></div>
       </section>
 
       <nav className="restaurant-tabs" aria-label="Partner sections">
         {[
           { id: 'orders', label: 'Orders' },
+          { id: 'roi', label: 'Reel ROI' },
           { id: 'menu', label: 'Menu' },
           { id: 'reels', label: 'Reels' },
           { id: 'claim', label: 'Claim Restaurant' },
@@ -223,8 +237,50 @@ const PartnerDashboard = () => {
         </section>
       )}
 
+      {tab === 'roi' && (
+        <section className="studio-panel">
+          <div className="studio-row">
+            <div>
+              <strong>Reel-to-Order Attribution</strong>
+              <small>Tracks orders placed directly from Reels alongside total kitchen sales ({analytics.totalOrders} orders)</small>
+            </div>
+            <strong>₹{analytics.totalRevenue}</strong>
+          </div>
+          {analytics.topReels?.length > 0 ? (
+            <div className="studio-list">
+              {analytics.topReels.map((row) => (
+                <div className="studio-row" key={row.reelId}>
+                  <div>
+                    <strong>Reel {row.reelId}</strong>
+                    <small>{row.orders} completed/active orders</small>
+                  </div>
+                  <strong>₹{row.revenue}</strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="no-results">
+              <h3>No reel-attributed orders recorded yet.</h3>
+              <button onClick={() => navigate('/reels')}>Open Reels to test attribution →</button>
+            </div>
+          )}
+        </section>
+      )}
+
       {tab === 'menu' && (
         <section className="studio-panel">
+          {restaurants.length > 1 && (
+            <div className="studio-row">
+              <strong>Managing Outlet</strong>
+              <select
+                value={selectedRestaurant?._id || ''}
+                onChange={(e) => setSelectedRestaurant(restaurants.find((r) => r._id === e.target.value) || null)}
+                aria-label="Select restaurant outlet"
+              >
+                {restaurants.map((r) => <option key={r._id} value={r._id}>{r.name}</option>)}
+              </select>
+            </div>
+          )}
           <form className="studio-form" onSubmit={handleAddMenuItem}>
             <h3>Add dish to {selectedRestaurant?.name || 'your restaurant'}</h3>
             <div className="studio-grid">
@@ -247,9 +303,14 @@ const PartnerDashboard = () => {
                   <strong>{item.name}</strong>
                   <small>{item.category} · ₹{Math.round((item.priceMinor || 0) / 100)}</small>
                 </div>
-                <button type="button" className="secondary-button" onClick={() => handleToggleItem(item)}>
-                  {item.available ? 'In stock (Pause)' : 'Paused (Enable)'}
-                </button>
+                <div className="order-card__actions">
+                  <button type="button" onClick={() => handleToggleFreshBatch(item)}>
+                    {item.freshBatch?.active ? 'Stop batch' : 'Drop Fresh Batch'}
+                  </button>
+                  <button type="button" onClick={() => handleToggleItem(item)}>
+                    {item.available ? 'In stock (Pause)' : 'Paused (Enable)'}
+                  </button>
+                </div>
               </div>
             ))}
           </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import BrandMark from '../../components/BrandMark';
 import '../../styles/auth-shared.css';
 
 const ChooseRegister = () => {
@@ -7,6 +8,7 @@ const ChooseRegister = () => {
     <div className="auth-page-wrapper">
       <div className="auth-card" role="region" aria-labelledby="choose-register-title">
         <header>
+          <div className="auth-brand"><BrandMark compact /></div>
           <h1 id="choose-register-title" className="auth-title">Register</h1>
           <p className="auth-subtitle">Pick how you want to join the platform.</p>
         </header>

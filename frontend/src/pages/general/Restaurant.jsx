@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api from '../../lib/api'
 import { getMenuForRestaurant, getReelsForRestaurant, getRestaurant } from '../../lib/marketData'
 import { sourceLabels } from '../../lib/lucknowData'
-import { addToCart, cartCount, getCart, getOrders, updateCartItem } from '../../lib/cart'
+import { addToCart, cartCount, getCart, getOrders, makeCartLineId, updateCartItem } from '../../lib/cart'
 import { getDinerProfile, getLocalRestaurantReviews, saveLocalRestaurantReview } from '../../lib/dinerProfile'
 import '../../App.css'
 
@@ -17,6 +17,7 @@ const Restaurant = () => {
 
   const [restaurant, setRestaurant] = useState(fallbackRestaurant)
   const [menu, setMenu] = useState(fallbackMenu)
+  const [selectedVariants, setSelectedVariants] = useState({})
   const [cart, setCart] = useState(getCart)
   const [addedId, setAddedId] = useState('')
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'Menu')
@@ -26,6 +27,7 @@ const Restaurant = () => {
   const [reviews, setReviews] = useState(() => getLocalRestaurantReviews(fallbackRestaurant.id))
   const [reviewRating, setReviewRating] = useState(0)
   const [reviewComment, setReviewComment] = useState('')
+  const [reviewPhotoUrl, setReviewPhotoUrl] = useState('')
   const [reviewError, setReviewError] = useState('')
   const [reviewSaving, setReviewSaving] = useState(false)
 
@@ -74,6 +76,8 @@ const Restaurant = () => {
           vegetarian: Boolean(item.vegetarian),
           spice: item.spiceLevel ?? 2,
           prepMinutes: 20,
+          freshBatch: item.freshBatch,
+          variants: (item.variants || []).map((v) => ({ name: v.name, delta: Math.round((v.priceDeltaMinor || 0) / 100) })),
         })))
       }
     }).catch(() => {})
@@ -98,20 +102,35 @@ const Restaurant = () => {
     [filteredMenu]
   )
 
+  const getActiveVariant = (item) => {
+    const variants = item.variants || []
+    if (!variants.length) return { name: '', delta: 0 }
+    const chosenName = selectedVariants[item.id]
+    return variants.find((v) => v.name === chosenName) || variants[0]
+  }
+
   const handleAdd = (item) => {
-    const nextCart = addToCart(item, restaurant.id)
+    const variant = getActiveVariant(item)
+    const unitPrice = item.price + (variant.delta || 0)
+    const nextCart = addToCart(
+      { ...item, price: unitPrice },
+      restaurant.id,
+      { selectedOption: variant.name }
+    )
     setCart(nextCart)
     setAddedId(item.id)
     window.setTimeout(() => setAddedId(''), 1500)
   }
 
-  const handleUpdateQty = (itemId, qty) => {
-    setCart(updateCartItem(itemId, qty))
+  const handleUpdateQty = (lineId, qty) => {
+    setCart(updateCartItem(lineId, qty))
   }
 
-  const getItemQty = (itemId) => {
+  const getItemQty = (item) => {
     if (cart.restaurantId !== restaurant.id) return 0
-    return cart.items.find((entry) => entry.itemId === itemId)?.quantity || 0
+    const variant = getActiveVariant(item)
+    const lineId = makeCartLineId(item.id, variant.name)
+    return cart.items.find((entry) => (entry.lineId || makeCartLineId(entry.itemId, entry.selectedOption)) === lineId)?.quantity || 0
   }
 
   const submitRestaurantReview = async (event) => {
@@ -129,18 +148,21 @@ const Restaurant = () => {
       })
       setReviews((current) => [data.review, ...current.filter((r) => r._id !== data.review._id)])
       setReviewComment('')
+      setReviewPhotoUrl('')
     } catch (error) {
       if (!error.response || error.response.status === 401 || error.response.status === 404) {
         const localReview = {
           _id: `rest-rev-${Date.now()}`,
           rating: reviewRating,
           comment: reviewComment.trim(),
+          photoUrl: reviewPhotoUrl.trim(),
           verifiedOrder: hasLocalOrder,
           user: { fullName: 'You' },
           createdAt: new Date().toISOString(),
         }
         setReviews(saveLocalRestaurantReview(restaurant.id, localReview))
         setReviewComment('')
+        setReviewPhotoUrl('')
       } else {
         setReviewError(error.response?.data?.message || 'Could not save review.')
       }
@@ -220,7 +242,10 @@ const Restaurant = () => {
                 <div className="menu-group" key={category}>
                   <h3>{category}</h3>
                   {items.map((item) => {
-                    const qty = getItemQty(item.id)
+                    const activeVariant = getActiveVariant(item)
+                    const unitPrice = item.price + (activeVariant.delta || 0)
+                    const lineId = makeCartLineId(item.id, activeVariant.name)
+                    const qty = getItemQty(item)
                     return (
                       <article className="menu-item" key={item.id}>
                         <img src={item.image} alt="" />
@@ -229,16 +254,31 @@ const Restaurant = () => {
                             <span className={`diet-dot ${item.vegetarian ? 'is-veg' : 'is-nonveg'}`} title={item.vegetarian ? 'Vegetarian' : 'Non-vegetarian'} />
                             <span className="menu-label">{item.label}</span>
                             {item.prepMinutes && <span className="menu-prep">~{item.prepMinutes} min</span>}
+                            {item.freshBatch?.active && <span className="fresh-batch-badge">● {item.freshBatch.label}</span>}
                           </div>
                           <h4>{item.name}</h4>
                           <p>{item.description}</p>
-                          <strong>₹{item.price}</strong>
+                          {item.variants?.length > 0 && (
+                            <div className="variant-pills" role="group" aria-label={`Portion options for ${item.name}`}>
+                              {item.variants.map((v) => (
+                                <button
+                                  key={v.name}
+                                  type="button"
+                                  className={`variant-pill ${activeVariant.name === v.name ? 'is-active' : ''}`}
+                                  onClick={() => setSelectedVariants((curr) => ({ ...curr, [item.id]: v.name }))}
+                                >
+                                  {v.name} {v.delta > 0 ? `+₹${v.delta}` : ''}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <strong>₹{unitPrice}</strong>
                         </div>
                         {qty > 0 ? (
                           <div className="quantity-control">
-                            <button type="button" onClick={() => handleUpdateQty(item.id, qty - 1)} aria-label={`Decrease ${item.name}`}>−</button>
+                            <button type="button" onClick={() => handleUpdateQty(lineId, qty - 1)} aria-label={`Decrease ${item.name}`}>−</button>
                             <span>{qty}</span>
-                            <button type="button" onClick={() => handleUpdateQty(item.id, qty + 1)} aria-label={`Increase ${item.name}`}>+</button>
+                            <button type="button" onClick={() => handleUpdateQty(lineId, qty + 1)} aria-label={`Increase ${item.name}`}>+</button>
                           </div>
                         ) : (
                           <button className="add-item" onClick={() => handleAdd(item)} aria-label={`Add ${item.name}`}>
@@ -305,6 +345,13 @@ const Restaurant = () => {
                 maxLength={500}
                 rows={3}
               />
+              <input
+                type="url"
+                value={reviewPhotoUrl}
+                onChange={(e) => setReviewPhotoUrl(e.target.value)}
+                placeholder="Optional dish snap / clip URL"
+                className="review-photo-input"
+              />
               {reviewError && <p className="form-error">{reviewError}</p>}
               <button className="primary-button" type="submit" disabled={reviewSaving}>
                 {reviewSaving ? 'Posting…' : 'Post review'} <span>→</span>
@@ -323,6 +370,7 @@ const Restaurant = () => {
                       <span>{'★'.repeat(rev.rating)}</span>
                     </div>
                     <p>{rev.comment}</p>
+                    {rev.photoUrl && <img src={rev.photoUrl} alt="Diner food snap" className="review-snap" />}
                   </article>
                 ))}
               </div>

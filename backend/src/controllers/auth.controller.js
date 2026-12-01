@@ -24,12 +24,18 @@ function normalizeEmail(email) {
     return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
 
-function validateCredentials(email, password) {
+function validateCredentials(email, password, isRegistration = false) {
     const normalizedEmail = normalizeEmail(email);
     if (!EMAIL_REGEX.test(normalizedEmail)) {
         return { error: 'Please enter a valid email address' };
     }
-    if (typeof password !== 'string' || password.length < 6) {
+    if (typeof password !== 'string' || password.length > 128) {
+        return { error: 'Invalid password format' };
+    }
+    if (isRegistration && password.length < 8) {
+        return { error: 'Password must be at least 8 characters' };
+    }
+    if (!isRegistration && password.length < 6) {
         return { error: 'Password must be at least 6 characters' };
     }
     return { normalizedEmail };
@@ -40,12 +46,12 @@ async function registerUser(req, res) {
     if (typeof fullName !== 'string' || fullName.trim().length < 2) {
         return res.status(400).json({ message: 'Full name is required' });
     }
-    const { error, normalizedEmail } = validateCredentials(email, password);
+    const { error, normalizedEmail } = validateCredentials(email, password, true);
     if (error) return res.status(400).json({ message: error });
 
     const isUserAlreadyExists = await userModel.findOne({ email: normalizedEmail });
     if (isUserAlreadyExists) {
-        return res.status(400).json({ message: 'User already exists' });
+        return res.status(400).json({ message: 'Unable to register with this email' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -108,12 +114,12 @@ async function registerFoodPartner(req, res) {
     if (!name?.trim() || !contactName?.trim() || !phone?.trim() || !address?.trim()) {
         return res.status(400).json({ message: 'Business name, contact name, phone, and address are required' });
     }
-    const { error, normalizedEmail } = validateCredentials(email, password);
+    const { error, normalizedEmail } = validateCredentials(email, password, true);
     if (error) return res.status(400).json({ message: error });
 
     const isAccountAlreadyExists = await foodPartnerModel.findOne({ email: normalizedEmail });
     if (isAccountAlreadyExists) {
-        return res.status(400).json({ message: 'Food partner account already exists' });
+        return res.status(400).json({ message: 'Unable to register with this email' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -193,10 +199,18 @@ async function getCurrentSession(req, res) {
         }
         return res.status(200).json({
             role: resolved.role,
-            actor: resolved.actor
+            actor: {
+                _id: resolved.actor._id,
+                name: resolved.actor.name,
+                fullName: resolved.actor.fullName,
+                email: resolved.actor.email
+            }
         });
-    } catch {
-        return res.status(401).json({ message: 'Invalid session' });
+    } catch (err) {
+        if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+            return res.status(401).json({ message: 'Invalid session' });
+        }
+        throw err;
     }
 }
 
