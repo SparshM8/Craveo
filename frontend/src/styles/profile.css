@@ -125,3 +125,9 @@
   .profile-stat-label { font-size: 1rem; }
   .profile-stat-value { font-size: 1.5rem; }
 }
+
+.profile-nav { display: flex; justify-content: space-between; align-items: center; }
+.profile-back-link, .profile-upload-link { font-size: .9rem; font-weight: 600; color: var(--color-accent); }
+.profile-avatar--initials { display: grid; place-items: center; font-size: 2rem; font-weight: 700; color: var(--color-text); }
+.profile-status { color: var(--color-text-secondary); font-size: .95rem; }
+.profile-status--error { color: var(--color-danger); }

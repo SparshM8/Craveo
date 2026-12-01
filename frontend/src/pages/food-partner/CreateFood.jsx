@@ -1,18 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import api from '../../lib/api'
+import { Link, useNavigate } from 'react-router-dom';
+import api from '../../lib/api';
+import { categories } from '../../lib/demoData';
+import { lucknowRestaurants } from '../../lib/lucknowData';
 import '../../styles/create-food.css';
-import { useNavigate } from 'react-router-dom';
+
+const MAX_VIDEO_SIZE = 100 * 1024 * 1024;
 
 const CreateFood = () => {
-    const [ name, setName ] = useState('');
-    const [ description, setDescription ] = useState('');
-    const [ videoFile, setVideoFile ] = useState(null);
-    const [ videoURL, setVideoURL ] = useState('');
-    const [ fileError, setFileError ] = useState('');
-    const [ submitError, setSubmitError ] = useState('');
-    const [ isSubmitting, setIsSubmitting ] = useState(false);
+    const [name, setName] = useState('');
+    const [description, setDescription] = useState('');
+    const [category, setCategory] = useState('Must try');
+    const [price, setPrice] = useState('');
+    const [restaurantSlug, setRestaurantSlug] = useState('lk-001');
+    const [vegetarian, setVegetarian] = useState(true);
+    const [videoFile, setVideoFile] = useState(null);
+    const [videoURL, setVideoURL] = useState('');
+    const [fileError, setFileError] = useState('');
+    const [submitError, setSubmitError] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const fileInputRef = useRef(null);
-    const MAX_VIDEO_SIZE = 100 * 1024 * 1024;
 
     const navigate = useNavigate();
 
@@ -24,10 +31,9 @@ const CreateFood = () => {
         const url = URL.createObjectURL(videoFile);
         setVideoURL(url);
         return () => URL.revokeObjectURL(url);
-    }, [ videoFile ]);
+    }, [videoFile]);
 
-    const onFileChange = (e) => {
-        const file = e.target.files && e.target.files[ 0 ];
+    const validateAndSetVideo = (file) => {
         if (!file) { setVideoFile(null); setFileError(''); return; }
         if (!file.type.startsWith('video/')) { setFileError('Please select a valid video file.'); return; }
         if (file.size > MAX_VIDEO_SIZE) { setFileError('Please choose a video smaller than 100MB.'); return; }
@@ -35,20 +41,17 @@ const CreateFood = () => {
         setVideoFile(file);
     };
 
+    const onFileChange = (e) => validateAndSetVideo(e.target.files?.[0]);
+
     const onDrop = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const file = e.dataTransfer?.files?.[ 0 ];
-        if (!file) { return; }
-        if (!file.type.startsWith('video/')) { setFileError('Please drop a valid video file.'); return; }
-        setFileError('');
-        setVideoFile(file);
+        const file = e.dataTransfer?.files?.[0];
+        if (!file) return;
+        validateAndSetVideo(file);
     };
 
-    const onDragOver = (e) => {
-        e.preventDefault();
-    };
-
+    const onDragOver = (e) => e.preventDefault();
     const openFileDialog = () => fileInputRef.current?.click();
 
     const onSubmit = async (e) => {
@@ -58,10 +61,15 @@ const CreateFood = () => {
         setSubmitError('');
 
         const formData = new FormData();
-
-        formData.append('name', name);
-        formData.append('description', description);
-        formData.append("mama", videoFile);
+        formData.append('name', name.trim());
+        formData.append('description', description.trim());
+        formData.append('category', category);
+        formData.append('restaurantSlug', restaurantSlug);
+        formData.append('vegetarian', String(vegetarian));
+        if (price !== '' && Number(price) > 0) {
+            formData.append('price', String(Number(price)));
+        }
+        formData.append('mama', videoFile);
 
         try {
             await api.post('/api/food', formData);
@@ -77,14 +85,18 @@ const CreateFood = () => {
         }
     };
 
-    const isDisabled = useMemo(() => !name.trim() || !videoFile, [ name, videoFile ]);
+    const isDisabled = useMemo(() => !name.trim() || !videoFile, [name, videoFile]);
 
     return (
         <div className="create-food-page">
             <div className="create-food-card">
                 <header className="create-food-header">
+                    <div className="create-food-nav">
+                        <Link to="/" className="btn-ghost">← Back to feed</Link>
+                        <Link to="/food-partner/login" className="btn-ghost">Partner sign in</Link>
+                    </div>
                     <h1 className="create-food-title">Share a bite</h1>
-                    <p className="create-food-subtitle">Upload a short video, give it a name, and add a description.</p>
+                    <p className="create-food-subtitle">Upload a short dish reel, tag its category & price, and publish directly to Craveo.</p>
                 </header>
 
                 <form className="create-food-form" onSubmit={onSubmit}>
@@ -148,11 +160,49 @@ const CreateFood = () => {
                         <input
                             id="foodName"
                             type="text"
-                            placeholder="e.g., Spicy Paneer Wrap"
+                            placeholder="e.g., Lucknowi Seekh Kebab Platter"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             required
                         />
+                    </div>
+
+                    <div className="create-food-row">
+                        <div className="field-group">
+                            <label htmlFor="foodCategory">Category</label>
+                            <select id="foodCategory" value={category} onChange={(e) => setCategory(e.target.value)}>
+                                {categories.filter((c) => c !== 'For you').map((cat) => (
+                                    <option key={cat} value={cat}>{cat}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="field-group">
+                            <label htmlFor="foodPrice">Price (₹)</label>
+                            <input
+                                id="foodPrice"
+                                type="number"
+                                min="0"
+                                placeholder="e.g., 320"
+                                value={price}
+                                onChange={(e) => setPrice(e.target.value)}
+                            />
+                        </div>
+                        <div className="field-group">
+                            <label htmlFor="foodDiet">Dietary</label>
+                            <select id="foodDiet" value={vegetarian ? 'veg' : 'nonveg'} onChange={(e) => setVegetarian(e.target.value === 'veg')}>
+                                <option value="veg">Vegetarian</option>
+                                <option value="nonveg">Non-Vegetarian</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="field-group">
+                        <label htmlFor="foodRestaurant">Restaurant Tag</label>
+                        <select id="foodRestaurant" value={restaurantSlug} onChange={(e) => setRestaurantSlug(e.target.value)}>
+                            {lucknowRestaurants.map((rest) => (
+                                <option key={rest.id} value={rest.id}>{rest.name} ({rest.areaLabel})</option>
+                            ))}
+                        </select>
                     </div>
 
                     <div className="field-group">

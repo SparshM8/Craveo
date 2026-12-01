@@ -11,7 +11,15 @@ const SaveIcon = () => <svg width="19" height="19" viewBox="0 0 24 24" fill="non
 
 const BottomNav = () => {
   const [bagCount, setBagCount] = useState(() => cartCount(getCart()))
-  useEffect(() => { const sync = () => setBagCount(cartCount(getCart())); window.addEventListener('storage', sync); const interval = window.setInterval(sync, 500); return () => { window.removeEventListener('storage', sync); window.clearInterval(interval) } }, [])
+  useEffect(() => {
+    const sync = () => setBagCount(cartCount(getCart()))
+    window.addEventListener('storage', sync)
+    window.addEventListener('craveo:cart-updated', sync)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('craveo:cart-updated', sync)
+    }
+  }, [])
   const links = [
     { to: '/', label: 'Home', icon: <HomeIcon />, end: true },
     { to: '/reels', label: 'Reels', icon: <ReelIcon /> },
@@ -19,7 +27,21 @@ const BottomNav = () => {
     { to: '/orders', label: 'Orders', icon: <OrdersIcon /> },
     { to: '/saved', label: 'Saved', icon: <SaveIcon /> },
   ]
-  return <nav className="bottom-nav" role="navigation" aria-label="Primary"><div className="bottom-nav__inner">{links.map((link) => <NavLink key={link.to} to={link.to} end={link.end} className={({ isActive }) => `bottom-nav__item ${isActive ? 'is-active' : ''}`}><span className="bottom-nav__icon">{link.icon}{link.badge > 0 && <b>{link.badge}</b>}</span><span className="bottom-nav__label">{link.label}</span></NavLink>)}</div></nav>
+  return (
+    <nav className="bottom-nav" role="navigation" aria-label="Primary">
+      <div className="bottom-nav__inner">
+        {links.map((link) => (
+          <NavLink key={link.to} to={link.to} end={link.end} className={({ isActive }) => `bottom-nav__item ${isActive ? 'is-active' : ''}`}>
+            <span className="bottom-nav__icon">
+              {link.icon}
+              {link.badge > 0 && <b>{link.badge}</b>}
+            </span>
+            <span className="bottom-nav__label">{link.label}</span>
+          </NavLink>
+        ))}
+      </div>
+    </nav>
+  )
 }
 
 export default BottomNav

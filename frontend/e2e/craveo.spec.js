@@ -123,7 +123,7 @@ test('completes the reel-to-order discovery journey', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'Orders' })).toBeVisible()
   await expect(page.getByText(/ORDER CRV-/)).toBeVisible()
-  await expect(page.getByText('Confirmed')).toBeVisible()
+  await expect(page.locator('.order-status')).toHaveText(/Confirmed/)
 })
 
 test('explores the Lucknow catalog by neighborhood and opens a menu', async ({ page }) => {
@@ -137,4 +137,45 @@ test('explores the Lucknow catalog by neighborhood and opens a menu', async ({ p
   await page.getByRole('button', { name: 'View menu →' }).click()
   await expect(page.getByRole('heading', { name: 'Aminabad Chaat Co.' })).toBeVisible()
   await expect(page.getByText('Good things, grouped.')).toBeVisible()
+  await expect(page.getByText('Royal Tokri Basket Chaat')).toBeVisible()
+})
+
+test('applies Crave Mode filters and promo code checkout', async ({ page }) => {
+  await waitForPreview(page)
+  await page.getByRole('button', { name: 'Pure Veg' }).click()
+  await page.getByRole('button', { name: 'Under ₹300' }).click()
+  await expect(page.getByText('Royal Tokri Basket Chaat')).toBeVisible()
+  await expect(page.getByText('Midnight Miso Ramen')).toHaveCount(0)
+
+  await page.goto('/restaurant/lk-003')
+  await page.getByRole('button', { name: 'Add Royal Tokri Basket Chaat' }).click()
+  await page.getByRole('button', { name: 'Increase Royal Tokri Basket Chaat' }).click()
+  await page.getByRole('button', { name: /Bag/ }).click()
+
+  await page.getByRole('button', { name: /CRAVE50/ }).click()
+  await expect(page.getByText('−₹50')).toBeVisible()
+  await page.getByRole('button', { name: /Place order/ }).click()
+
+  await expect(page.locator('.order-status')).toHaveText(/Confirmed/)
+  await page.getByRole('button', { name: 'Track next stage →' }).click()
+  await expect(page.locator('.order-status')).toHaveText(/Preparing/)
+
+  await page.goto('/restaurant/lk-003?tab=Reviews')
+  await page.getByRole('button', { name: '5 stars' }).click()
+  await page.getByPlaceholder('Share taste, packaging, or delivery notes…').fill('Crispy tokri even after delivery.')
+  await page.getByRole('button', { name: /Post review/ }).click()
+  await expect(page.getByText('Verified order ✓')).toBeVisible()
+})
+
+test('manages diner address book and renders Partner Studio', async ({ page }) => {
+  await page.goto('/profile')
+  await expect(page.getByRole('heading', { name: 'Your Craveo' })).toBeVisible()
+  await page.getByPlaceholder('House / Flat, Street, Lucknow area').fill('14, Aliganj Sector C · Lucknow')
+  await page.getByRole('button', { name: /Save address/ }).click()
+  await expect(page.getByText('14, Aliganj Sector C · Lucknow')).toBeVisible()
+
+  await page.goto('/partner')
+  await expect(page.getByRole('heading', { name: 'Kitchen Console' })).toBeVisible()
+  await page.getByRole('button', { name: 'Claim Restaurant' }).click()
+  await expect(page.getByText('Claim & publish your Lucknow restaurant')).toBeVisible()
 })
